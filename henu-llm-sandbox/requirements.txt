@@ -1,0 +1,57 @@
+# ==============================================================================
+# HENU LLM SANDBOX - Python Dependencies
+# ==============================================================================
+
+# Core Framework
+fastapi>=0.127.0
+uvicorn[standard]>=0.40.0
+pydantic>=2.12.5
+pydantic-settings>=2.12.0
+
+# Async & HTTP
+httpx>=0.28.1
+aiohttp>=3.13.3
+aiofiles>=25.1.0
+
+# Security
+python-jose[cryptography]>=3.5.0
+passlib[bcrypt]>=1.7.4
+python-multipart>=0.0.21
+
+# Rate Limiting & Caching
+redis>=7.1.0
+slowapi>=0.1.9
+
+# LLM Runtimes - Ollama
+ollama>=0.6.1
+
+# Monitoring & Logging
+prometheus-client>=0.23.1
+structlog>=25.5.0
+python-json-logger>=4.0.0
+
+# Resource Management
+psutil>=7.2.1
+pynvml>=13.0.1
+
+# Utilities
+python-dotenv>=1.2.1
+tenacity>=9.1.2
+orjson>=3.11.5
+
+# ==============================================================================
+# Optional Runtimes (GPU Required)
+# ==============================================================================
+
+# HuggingFace Transformers (for custom models)
+transformers>=4.47.0
+accelerate>=1.2.0
+torch>=2.5.0
+safetensors>=0.4.5
+bitsandbytes>=0.45.0  # For 4-bit/8-bit quantization
+
+# vLLM (for high-performance serving) - requires CUDA
+vllm>=0.6.6
+
+# OpenAI client (for API compatibility testing)
+openai>=1.58.0

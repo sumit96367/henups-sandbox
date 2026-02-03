@@ -1,0 +1,195 @@
+# ==============================================================================
+# HENU LLM SANDBOX - Docker Compose Configuration
+# Supports: Ollama, vLLM, HuggingFace Transformers
+# ==============================================================================
+
+services:
+  # ============================================================================
+  # Main LLM Sandbox Service (vLLM + HuggingFace + Ollama Client)
+  # ============================================================================
+  llm-sandbox:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: henu-llm-sandbox
+    restart: unless-stopped
+
+    # Security configurations
+    security_opt:
+      - no-new-privileges:true
+
+    # Resource limits with GPU support
+    deploy:
+      resources:
+        limits:
+          cpus: '8'
+          memory: 32G
+        reservations:
+          cpus: '4'
+          memory: 16G
+          # Uncomment for GPU support:
+          # devices:
+          #   - driver: nvidia
+          #     count: all
+          #     capabilities: [gpu]
+
+          # Read-only filesystem with exceptions
+    read_only: true
+    tmpfs:
+      - /tmp:size=4G,mode=1777
+      - /run:size=64M,mode=755
+
+    volumes:
+      # Model storage (persistent) - shared between runtimes
+      - llm-models:/sandbox/models:rw
+      # HuggingFace cache (persistent)
+      - hf-cache:/sandbox/models/huggingface:rw
+      # Logs
+      - ./logs:/sandbox/logs:rw
+
+    # Network isolation
+    networks:
+      - llm-internal
+    ports:
+      - "8000:8000"
+
+    # Service dependencies
+    depends_on:
+      - redis
+      - ollama
+
+    # Environment variables
+    environment:
+      # General
+      - SANDBOX_MODE=development
+      - LOG_LEVEL=INFO
+
+      # API
+      - API_KEY_REQUIRED=true
+      - RATE_LIMIT_RPM=60
+
+      # GPU
+      - MAX_GPU_MEMORY_GB=8
+      - MAX_MODELS_LOADED=2
+
+      # Ollama
+      - OLLAMA_URL=http://ollama:11434
+      - START_OLLAMA=false
+
+      # HuggingFace
+      - HF_HOME=/sandbox/models/huggingface
+      - TRANSFORMERS_CACHE=/sandbox/models/huggingface
+      - HF_DEVICE=auto
+      - HF_DTYPE=auto
+
+      # vLLM
+      - VLLM_TENSOR_PARALLEL_SIZE=1
+      - VLLM_GPU_MEMORY_UTILIZATION=0.85
+
+    # Health check
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+    # Drop all capabilities except needed ones
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+
+  # ============================================================================
+  # Ollama Service (Easy Local Models)
+  # ============================================================================
+  ollama:
+    image: ollama/ollama:latest
+    container_name: henu-ollama
+    restart: unless-stopped
+
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
+          memory: 16G
+        reservations:
+          cpus: '2'
+          memory: 8G
+          # Uncomment for GPU support:
+          # devices:
+          #   - driver: nvidia
+          #     count: 1
+          #     capabilities: [gpu]
+
+    volumes:
+      - ollama-data:/root/.ollama
+
+    networks:
+      - llm-internal
+
+    # Expose only internally
+    expose:
+      - "11434"
+
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:11434/api/tags" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # ============================================================================
+  # Redis (Rate limiting and caching)
+  # ============================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: henu-redis
+    restart: unless-stopped
+
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+
+    volumes:
+      - redis-data:/data
+
+    networks:
+      - llm-internal
+
+    expose:
+      - "6379"
+
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+# ==============================================================================
+# Networks
+# ==============================================================================
+networks:
+  llm-internal:
+    driver: bridge
+    internal: false
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+# ==============================================================================
+# Volumes
+# ==============================================================================
+volumes:
+  llm-models:
+    driver: local
+  hf-cache:
+    driver: local
+  ollama-data:
+    driver: local
+  redis-data:
+    driver: local
